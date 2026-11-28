@@ -11,7 +11,13 @@ user is in) and reports:
   is the bug: half a menu). An in-flow control inside a carousel or a scrolling panel does not.
 * covered: a visible control whose centre is painted over by something else that is not a
   modal dialog the control sits outside of: a cookie banner, a floating chat button, a
-  sticky bar.
+  sticky bar. One exception: a control in the flow of a scrolling container that passes under
+  a fixed or sticky BAR (full width, glued to the top or bottom edge of the screen or of its
+  scroller: tab bar, action bar, sticky title) is reachable by scrolling, so it is not
+  reported while the container can still scroll far enough to clear it. It is reported once
+  no scroll is left (the page is at its end and the control is still under the bar), and
+  always when the cover is not a bar (floating button, card, popup) or the control itself
+  is fixed or sticky.
 * hscroll: the page itself scrolls sideways, with the widest elements responsible.
 
     account-state-check ask --viewport phone --goal "Open the menu, then the language picker, then stop."
@@ -95,6 +101,48 @@ PROBE = r"""
     return {l, t, r: rr, b, fixed, w: rr - l, h: b - t};
   };
   const inert = el => !!el.closest('[inert],[aria-hidden=true]');
+  // How far a user can still scroll to move `el` (in flow) up (down) or down (up): the room left in every
+  // scrolling ancestor, then in the page. A fixed or sticky ancestor stops the walk (the page does not move it).
+  const scrollRoom = el => {
+    const room = {down: 0, up: 0, pinned: false};
+    let page = true;
+    for (let a = el; a && a !== document.body && a !== document.documentElement; a = a.parentElement) {
+      const cs = getComputedStyle(a);
+      if (a !== el && ['auto', 'scroll', 'overlay'].includes(cs.overflowY) && a.scrollHeight > a.clientHeight + 1) {
+        room.down += Math.max(0, a.scrollHeight - a.clientHeight - a.scrollTop);
+        room.up += Math.max(0, a.scrollTop);
+      }
+      if (cs.position === 'fixed' || cs.position === 'sticky') { page = false; room.pinned = a === el; break; }
+    }
+    if (page && !['hidden', 'clip'].includes(getComputedStyle(document.documentElement).overflowY)) {
+      const root = document.scrollingElement || document.documentElement;
+      room.down += Math.max(0, root.scrollHeight - root.clientHeight - root.scrollTop);
+      room.up += Math.max(0, root.scrollTop);
+    }
+    return room;
+  };
+  // 'top' or 'bottom' when `cover` is a bar: fixed or sticky, nearly as wide as the screen (or the scroller it
+  // sticks in), at most half as tall, glued to that edge. Null for a floating button, a card, a popup.
+  const barEdge = cover => {
+    const cs = getComputedStyle(cover);
+    if (cs.position !== 'fixed' && cs.position !== 'sticky') return null;
+    let ref = {l: 0, t: 0, r: vw, b: vh};
+    if (cs.position === 'sticky') {
+      for (let a = cover.parentElement; a && a !== document.body && a !== document.documentElement; a = a.parentElement) {
+        const o = getComputedStyle(a);
+        if (o.overflowX !== 'visible' || o.overflowY !== 'visible') {
+          const ar = a.getBoundingClientRect();
+          ref = {l: Math.max(0, ar.left), t: Math.max(0, ar.top), r: Math.min(vw, ar.right), b: Math.min(vh, ar.bottom)};
+          break;
+        }
+      }
+    }
+    const r = cover.getBoundingClientRect();
+    if (r.width < 0.9 * (ref.r - ref.l) || r.height > 0.5 * (ref.b - ref.t)) return null;
+    const gapTop = Math.abs(r.top - ref.t), gapBottom = Math.abs(ref.b - r.bottom);
+    if (Math.min(gapTop, gapBottom) > 24) return null;
+    return gapBottom <= gapTop ? 'bottom' : 'top';
+  };
   const out = {viewport: [vw, vh], offscreen: [], covered: [], hscroll: null};
   const seen = new Set();
   const nodes = [...document.querySelectorAll(INTERACTIVE + ',' + POPUP)];
@@ -138,7 +186,18 @@ PROBE = r"""
       const p = getComputedStyle(a).position;
       if (p === 'fixed' || p === 'sticky') { cover = a; break; }
     }
-    out.covered.push({what: describe(el), by: describe(cover)});
+    // a bar over content that scrolls under it is not a defect when scrolling clears the control
+    const edge = barEdge(cover);
+    let note = '';
+    if (edge) {
+      const cr = cover.getBoundingClientRect(), cy = (t + b) / 2;
+      const room = scrollRoom(el);
+      const need = edge === 'bottom' ? cy - cr.top + 1 : cr.bottom - cy + 1;
+      const have = edge === 'bottom' ? room.down : room.up;
+      if (have >= need - 1) continue;
+      if (!room.pinned) note = 'no scroll left to clear it, ' + Math.ceil(need - have) + 'px short';
+    }
+    out.covered.push({what: describe(el), by: describe(cover), note});
   }
 
   const doc = document.documentElement;
@@ -176,7 +235,8 @@ def findings(state):
     """Every layout problem found, one readable line each. Empty when the page fits."""
     found = (state or {}).get("layout") or {}
     lines = [f"offscreen: {o['what']} sticks out {o['where']}" for o in found.get("offscreen", [])]
-    lines += [f"covered: {c['what']} is under {c['by']}" for c in found.get("covered", [])]
+    lines += [f"covered: {c['what']} is under {c['by']}" + (f" ({c['note']})" if c.get("note") else "")
+              for c in found.get("covered", [])]
     if found.get("hscroll"):
         wide = "; ".join(f"{w['what']} (+{w['by']}px)" for w in found["hscroll"]["widest"])
         lines.append(f"hscroll: the page scrolls sideways (scrollWidth {found['hscroll']['scrollWidth']}"

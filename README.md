@@ -37,7 +37,9 @@ URL-based responsive checkers screenshot public pages at a few widths. The scree
 are behind a sign-in: the paywall a free user hits on their second project, the billing page of
 a lapsed subscription, the invite dialog of a team member. account-state-check gets there as that
 account, on an emulated phone, then measures the page the agent ended on: anything sticking out
-of the screen, any control covered by a banner or a sticky bar, any sideways scroll.
+of the screen, any control covered by a banner or a floating button, any sideways scroll. A
+control that only scrolls under a fixed or sticky bar (tab bar, action bar, sticky title) is not
+a defect, so it is reported only when no scroll is left to clear it.
 
 ![The demo app's paywall on a 390 px phone, signed in as a free account. Left: it fits. Right: the same dialog with a fixed 520 px width, its text cut off on the right, reported as "offscreen: div[role=dialog] sticks out right by 178px".](docs/phone-paywall.png)
 

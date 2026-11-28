@@ -140,7 +140,11 @@ page the agent **ended on** (open menus and pickers included) and prints a `layo
 - `offscreen`: a control or popup sticking out of the screen (a language list clipped by its
   container counts; a carousel item scrolling into view does not).
 - `covered`: a visible control whose centre is painted over by something else (cookie banner,
-  chat button, sticky bar), unless a modal dialog covers what is outside it.
+  chat button, sticky bar), unless a modal dialog covers what is outside it. A control that
+  merely passes under a fixed or sticky bar (tab bar, action bar, sticky title: full width, glued
+  to the top or bottom edge) is not reported while scrolling can still clear it; it is reported
+  when the page is at its end and the control is still under the bar (the finding then says how
+  many px short). A floating button, a card or a popup is always reported.
 - `hscroll`: the page scrolls sideways, with the widest elements.
 
 ```bash
