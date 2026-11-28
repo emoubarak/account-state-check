@@ -12,6 +12,7 @@ import argparse
 import json
 import os
 import shutil
+import signal
 import sys
 import time
 import urllib.error
@@ -483,6 +484,16 @@ def main(argv=None):
         "cleanup": cmd_cleanup,
         "publish-shots": lambda a: shots.publish(a.issue, a.pairs, a.repo, a.branch),
     }[args.command]
+    # SIGTERM / SIGHUP (a tool timeout, a closed terminal) killed Python without running the `finally`
+    # blocks, so the Chrome started with start_new_session=True outlived the run (28/11/2026: six
+    # browsers of 27/11 still up 34 h later). Turned into SystemExit, the teardown runs.
+    def _stop(signum, _frame):
+        raise SystemExit(128 + signum)
+    for sig in (signal.SIGTERM, signal.SIGHUP):
+        try:
+            signal.signal(sig, _stop)
+        except (ValueError, OSError):
+            pass
     try:
         return handler(args)
     except KeyboardInterrupt:
