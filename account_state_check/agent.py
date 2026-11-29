@@ -13,6 +13,11 @@ Three things here are why a naive "point jev at the app" run reports ghosts:
   at that instant (a toast saying why you were refused is gone seconds later); a fresh one
   carries what survived (an app that hydrates late leaves the first read as an empty shell).
   `run_goal` keeps both: `state["page_at_decision"]` and `state["page"]`.
+* An empty page is never put to the model. A page with no text and no control (an SPA that has
+  not hydrated yet, a phone layout that remounts after the viewport change) made jev's model answer
+  `blocked` on the very first decision, with 0 actions. `await_content` waits and observes again
+  before every decision, within the time budget; a page that stays empty ends the run with
+  "page restée vide" instead of a verdict from the model.
 """
 
 import os
@@ -103,6 +108,39 @@ def settle(agent, busy_selector, timeout=8.0):
         pass
 
 
+# How long one decision waits for a page with no text and no control to fill in (capped by what is left of the budget).
+EMPTY_PAGE_WAIT = 20.0
+
+
+class EmptyPage(Exception):
+    """The page stayed without text and without control until the limit."""
+
+
+def is_empty(page):
+    """Nothing to read and nothing to click: `wait` and `scroll` are always on offer, so they do not count."""
+    if (page.get("text") or "").strip():
+        return False
+    return not any(a.get("kind") in ("click", "fill", "select") for a in page.get("actions") or [])
+
+
+def await_content(agent, until, *, pause=0.3, echo=print):
+    """Observe again until the page has something on it, or raise EmptyPage at `until` (monotonic)."""
+    if not is_empty(agent.state["page"]):
+        return
+    echo("          waiting   (the page is empty: no text, no control)")
+    since = time.monotonic()
+    while time.monotonic() < until:
+        time.sleep(pause)
+        try:
+            page = agent.browser.observe(screenshot=agent.screenshots)
+        except Exception:
+            continue  # mid-navigation: look again
+        agent.state["page"] = page
+        if not is_empty(page):
+            return
+    raise EmptyPage(time.monotonic() - since)
+
+
 # jev reads what is on screen: on a phone, the target of a novice goal often sits below the fold, and the agent answered
 # `blocked` after zero or one scroll (issue #2). Spelling it out in every goal fixed the runs where it was tried.
 SCROLL_HINT = ("\n\n(The page can continue below the visible screen: before deciding that something is missing, "
@@ -110,12 +148,13 @@ SCROLL_HINT = ("\n\n(The page can continue below the visible screen: before deci
 
 
 def run_goal(url, goal, *, budget, busy_selector="", record_dir=None, before_close=None, echo=print,
-             viewport=None, probe_layout=True):
+             viewport=None, probe_layout=True, empty_wait=EMPTY_PAGE_WAIT):
     """Drive jev from `url` toward `goal`. Returns (state, error): state is None only if the
     page never loaded. `before_close(agent)` runs while the tab still exists (screenshots).
 
     `viewport` is (width, height, dpr) to emulate a screen. `probe_layout` reads the geometry
-    of the page the agent ended on into `state["layout"]` (see layout.py)."""
+    of the page the agent ended on into `state["layout"]` (see layout.py).
+    `empty_wait` is how long (seconds, within the budget) a decision waits for an empty page to fill in."""
     from jev_ultrafast import Agent
 
     from . import layout
@@ -129,6 +168,16 @@ def run_goal(url, goal, *, budget, busy_selector="", record_dir=None, before_clo
             layout.apply_viewport(agent.browser.session, viewport)
         settle(agent, busy_selector)
         deadline = started + budget
+        wait = empty_wait
+        decide = agent.command
+
+        def command(name, body=None):
+            # every decision goes through here (`tick` calls `predict`): never ask the model about an empty page
+            if name == "predict":
+                await_content(agent, min(deadline, time.monotonic() + wait), echo=echo)
+            return decide(name, body)
+
+        agent.command = command
         repeats, previous, resumed = 0, None, 0
         while True:
             for state in agent.run():
@@ -154,6 +203,9 @@ def run_goal(url, goal, *, budget, busy_selector="", record_dir=None, before_clo
             echo("          resumed   (blocked before the end of the page: scrolled one screen)")
             agent.state["status"], agent.state["decision"] = "ready", None
             agent.state["page"] = agent.browser.observe(screenshot=False)
+    except EmptyPage as empty:
+        error = (f"page restée vide: no text and no control after {float(empty.args[0]):.0f}s, "
+                 "the model was not asked to decide on it")
     except Exception as exc:  # jev's own action/call budget raises ValueError: keep the partial state
         error = f"{type(exc).__name__}: {exc}"
     finally:

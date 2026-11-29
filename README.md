@@ -75,7 +75,8 @@ covering the page is not reported.
 - The **hard-won fixes** that make an LLM browser agent usable on a real app: sign-in over
   CDP (the agent can never type a password), animations killed so dialogs are visible in a
   background tab, a settle on the app's spinner, two observations per run (the toast that
-  explained a refusal is gone a second later), and "0 actions proves nothing".
+  explained a refusal is gone a second later), an empty page (no text, no control) never put
+  to the model (it waits and observes again, then fails with "page restée vide"), and "0 actions proves nothing".
 
 The `SKILL.md` teaches your coding agent when to reach for it, how to set it up for your app
 **by reading your code**, how to write goals and checks, and how to read a result honestly.
