@@ -13,10 +13,10 @@ Three things here are why a naive "point jev at the app" run reports ghosts:
   at that instant (a toast saying why you were refused is gone seconds later); a fresh one
   carries what survived (an app that hydrates late leaves the first read as an empty shell).
   `run_goal` keeps both: `state["page_at_decision"]` and `state["page"]`.
-* An empty page is never put to the model. A page with no text and no control (an SPA that has
-  not hydrated yet, a phone layout that remounts after the viewport change) made jev's model answer
-  `blocked` on the very first decision, with 0 actions. `await_content` waits and observes again
-  before every decision, within the time budget; a page that stays empty ends the run with
+* A page with no text is never put to the model. An SPA that has not rendered yet (a skeleton, an app
+  bar with a back button and nothing else) made jev's model answer `blocked` on the very first
+  decision, with 0 actions. `await_content` waits and observes again before every decision, within
+  the time budget; a page with no text and no control until the limit ends the run with
   "page restée vide" instead of a verdict from the model.
 """
 
@@ -116,18 +116,26 @@ class EmptyPage(Exception):
     """The page stayed without text and without control until the limit."""
 
 
+def has_text(page):
+    return bool((page.get("text") or "").strip())
+
+
 def is_empty(page):
     """Nothing to read and nothing to click: `wait` and `scroll` are always on offer, so they do not count."""
-    if (page.get("text") or "").strip():
-        return False
-    return not any(a.get("kind") in ("click", "fill", "select") for a in page.get("actions") or [])
+    return not has_text(page) and not any(
+        a.get("kind") in ("click", "fill", "select") for a in page.get("actions") or [])
 
 
 def await_content(agent, until, *, pause=0.3, echo=print):
-    """Observe again until the page has something on it, or raise EmptyPage at `until` (monotonic)."""
-    if not is_empty(agent.state["page"]):
+    """Observe again until the page has text on it, or until `until` (monotonic).
+
+    A page with no text yet is a page still loading: on a listing page the app bar (a back
+    button) is there long before the listing, so a control alone does not make it ready. At the
+    limit a page with controls but no text goes to the model (some pages are only icons); a page
+    with neither raises EmptyPage."""
+    if has_text(agent.state["page"]):
         return
-    echo("          waiting   (the page is empty: no text, no control)")
+    echo("          waiting   (the page has no text yet)")
     since = time.monotonic()
     while time.monotonic() < until:
         time.sleep(pause)
@@ -136,9 +144,10 @@ def await_content(agent, until, *, pause=0.3, echo=print):
         except Exception:
             continue  # mid-navigation: look again
         agent.state["page"] = page
-        if not is_empty(page):
+        if has_text(page):
             return
-    raise EmptyPage(time.monotonic() - since)
+    if is_empty(agent.state["page"]):
+        raise EmptyPage(time.monotonic() - since)
 
 
 # jev reads what is on screen: on a phone, the target of a novice goal often sits below the fold, and the agent answered

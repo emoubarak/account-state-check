@@ -22,6 +22,7 @@ os.environ.setdefault("BU_NAME", "account-state-check-tests")
 
 FILLED = {"text": "Add to favorites", "actions": [{"kind": "click", "label": "Add"}, {"kind": "wait"}]}
 BLANK = {"text": "", "actions": [{"kind": "wait"}, {"kind": "scroll"}]}
+SKELETON = {"text": "", "actions": [{"kind": "click", "label": "Back"}, {"kind": "wait"}]}  # app bar only
 
 
 def test_is_empty():
@@ -51,6 +52,18 @@ def test_await_content_observes_again_until_the_page_fills():
     assert fake.state["page"] is FILLED and fake.reads == 2
 
 
+def test_await_content_waits_while_only_an_app_bar_is_there():
+    fake = FakeAgent([SKELETON, SKELETON, FILLED])
+    agent.await_content(fake, time.monotonic() + 5, pause=0.01, echo=lambda *_: None)
+    assert fake.state["page"] is FILLED
+
+
+def test_await_content_lets_an_icon_only_page_through_at_the_limit():
+    fake = FakeAgent([SKELETON])
+    agent.await_content(fake, time.monotonic() + 0.2, pause=0.05, echo=lambda *_: None)  # no raise
+    assert fake.reads >= 1
+
+
 def test_await_content_does_not_read_a_page_that_has_content():
     fake = FakeAgent([FILLED])
     agent.await_content(fake, time.monotonic() + 5, pause=0.01)
@@ -65,20 +78,22 @@ def test_await_content_gives_up_at_the_limit():
 
 # ---- a real browser, a local app that renders late -------------------------------------------
 
-LATE = b"""<!doctype html><meta name=viewport content='width=device-width'><title>App</title>
-<div id=root></div>
+# `bar`: the app bar is there at once, like a back button with an icon and no text. A control alone is not a loaded page.
+LATE = """<!doctype html><meta name=viewport content='width=device-width'><title>App</title>
+%(bar)s<div id=root></div>
 <script>setTimeout(() => { document.getElementById('root').innerHTML =
-  '<h1>Phone listing</h1><button>Add to favorites</button>'; }, %d)</script>"""
+  '<h1>Phone listing</h1><button>Add to favorites</button>'; }, %(delay)d)</script>"""
+BAR = "<header><button aria-label=Back><svg width=16 height=16></svg></button></header>"
 
 
 @pytest.fixture
 def app():
     servers = []
 
-    def serve(delay_ms):
+    def serve(delay_ms, bar=True):
         class Handler(http.server.BaseHTTPRequestHandler):
             def do_GET(self):
-                body = LATE % delay_ms
+                body = (LATE % {"bar": BAR if bar else "", "delay": delay_ms}).encode()
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
                 self.send_header("Content-Length", str(len(body)))
@@ -125,11 +140,11 @@ def test_the_model_decides_on_the_page_once_it_has_rendered(app, browser):
                                   echo=lambda *_: None)
     assert error is None and state["status"] == "done"
     assert len(browser) == 1  # one decision, taken on a page that has its content
-    assert "Add to favorites" in browser[0]["text"] + str(browser[0]["actions"])
+    assert "Phone listing" in browser[0]["text"]
 
 
 def test_a_page_that_stays_empty_says_so_and_the_model_is_not_asked(app, browser):
-    state, error = agent.run_goal(app(600_000), "add it to the favorites", budget=60, viewport=(390, 844, 2),
+    state, error = agent.run_goal(app(600_000, bar=False), "add it to the favorites", budget=60, viewport=(390, 844, 2),
                                   echo=lambda *_: None, empty_wait=1.5)
     assert error.startswith("page restée vide")
     assert browser == [] and state["decisions"] == [] and state["history"] == []
