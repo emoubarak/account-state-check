@@ -58,17 +58,55 @@ def save_shot(cdp_session, path, selector=""):
 
 # ───────────────────────────────────────────────────────────── publishing ──
 
+class GhError(RuntimeError):
+    """A GitHub API call failed for good (after the retries a transient failure deserves)."""
+
+
+# What a flaky link or a busy GitHub throws mid-run (measured 04/12/2026 while publishing four
+# images: "TLS handshake timeout", HTTP 400 "malformed request", HTTP 401 "Bad credentials" on
+# requests that succeeded a second later with the same token and body).
+_TRANSIENT = ("timeout", "timed out", "connection reset", "connection refused", "eof", "temporary failure",
+              "no such host", "tls", "malformed request", "bad credentials", "secondary rate limit",
+              "abuse detection", "http 429", "http 500", "http 502", "http 503", "http 504", "http 408")
+_BACKOFF = (1, 2, 4, 8)
+
+
 def _gh(repo, method, path, payload=None, ok_404=False):
-    args = ["gh", "api", "-X", method, f"repos/{repo}/{path}"]
+    """One `gh api` call, retried on transient failures. ok_404: a missing ref/file returns None
+    instead of raising."""
+    args = ["gh", "api", "-X", method, f"repos/{repo}/{path}".rstrip("/")]
     if payload is not None:
         args += ["--input", "-"]
-    run = subprocess.run(args, input=json.dumps(payload) if payload is not None else None,
-                         capture_output=True, text=True)
-    if run.returncode != 0:
-        if ok_404 and "404" in (run.stderr + run.stdout):
+    body = json.dumps(payload) if payload is not None else None
+    for attempt in range(len(_BACKOFF) + 1):
+        try:
+            run = subprocess.run(args, input=body, capture_output=True, text=True, timeout=120)
+            out, code = run.stdout, run.returncode
+            err = run.stderr
+        except subprocess.TimeoutExpired:
+            out, code, err = "", 1, "gh api timed out after 120 s"
+        except FileNotFoundError:
+            raise GhError("the `gh` CLI is not installed or not on PATH") from None
+        if code == 0:
+            return json.loads(out) if out.strip() else {}
+        text = (err + out).strip()
+        low = text.lower()
+        if ok_404 and "http 404" in low:
             return None
-        raise RuntimeError(f"gh api {method} {path} failed: {(run.stderr or run.stdout)[:400]}")
-    return json.loads(run.stdout) if run.stdout.strip() else {}
+        if attempt < len(_BACKOFF) and any(t in low for t in _TRANSIENT):
+            time.sleep(_BACKOFF[attempt])
+            continue
+        raise GhError(f"gh api {method} {path or repo} failed: {text[:400]}")
+
+
+def _ref(repo, branch):
+    """The branch's ref, or None if it does not exist (a repo with no commit yet answers 409)."""
+    try:
+        return _gh(repo, "GET", f"git/ref/heads/{branch}", ok_404=True)
+    except GhError as exc:
+        if "repository is empty" in str(exc).lower():
+            return None
+        raise
 
 
 def current_repo():
@@ -81,33 +119,65 @@ def current_repo():
 
 def ensure_branch(repo, branch):
     """Create the orphan branch once: a README, a root commit with no parent, a ref."""
-    if _gh(repo, "GET", f"git/ref/heads/{branch}", ok_404=True):
+    if _ref(repo, branch):
         return
+    _gh(repo, "GET", "")   # a repo that does not exist (or that this token cannot see) stops here, plainly
     readme = (f"# {branch}\n\nScreenshots referenced from issues (before / after a fix), one folder "
               "per issue: `issues/<number>/`. Written by account-state-check. Orphan branch: no code, no CI.\n")
+    message = f"chore: {branch} (screenshots for issues)"
+    try:
+        _gh(repo, "GET", "git/matching-refs/heads/")
+        empty = False
+    except GhError as exc:
+        if "repository is empty" not in str(exc).lower():
+            raise
+        empty = True
+    if empty:
+        # A repo with no commit at all refuses the git data API (409): the contents API creates
+        # its first commit, and this branch with it.
+        _gh(repo, "PUT", "contents/README.md", {"message": message, "branch": branch,
+            "content": base64.b64encode(readme.encode()).decode()})
+        print(f"created orphan branch {branch} in {repo} (first commit of an empty repo)", file=sys.stderr)
+        return
     blob = _gh(repo, "POST", "git/blobs", {"content": readme, "encoding": "utf-8"})["sha"]
     tree = _gh(repo, "POST", "git/trees", {"tree": [
         {"path": "README.md", "mode": "100644", "type": "blob", "sha": blob}]})["sha"]
-    commit = _gh(repo, "POST", "git/commits", {"message": f"chore: {branch} (screenshots for issues)",
-                                               "tree": tree, "parents": []})["sha"]
+    commit = _gh(repo, "POST", "git/commits", {"message": message, "tree": tree, "parents": []})["sha"]
     _gh(repo, "POST", "git/refs", {"ref": f"refs/heads/{branch}", "sha": commit})
     print(f"created orphan branch {branch} in {repo}", file=sys.stderr)
 
 
-def upload(repo, branch, issue, name, local_path):
-    remote = f"issues/{issue}/{name}"
-    existing = _gh(repo, "GET", f"contents/{remote}?ref={branch}", ok_404=True)
-    payload = {
-        "message": f"issue #{issue}: {name}",
-        "content": base64.b64encode(Path(local_path).read_bytes()).decode(),
-        "branch": branch,
-    }
-    if existing and existing.get("sha"):
-        payload["sha"] = existing["sha"]  # replace an earlier shot of the same name
-    _gh(repo, "PUT", f"contents/{remote}", payload)
+def upload_all(repo, branch, issue, files):
+    """Every file in ONE commit on `branch` (git data API): `files` is [(name, Path)].
+
+    All or nothing, a handful of requests whatever the number of images, and no contents-API
+    PUT per file (those are serial commits that each need the branch tip the previous one moved).
+    A blob is content-addressed and the ref only moves forward, so each step is safe to retry;
+    if someone else moved the branch meanwhile (422), start again from the new tip.
+    Returns {name: blob URL}.
+    """
+    entries = []
+    for name, path in files:
+        blob = _gh(repo, "POST", "git/blobs", {"content": base64.b64encode(Path(path).read_bytes()).decode(),
+                                              "encoding": "base64"})["sha"]
+        entries.append({"path": f"issues/{issue}/{name}", "mode": "100644", "type": "blob", "sha": blob})
+    names = ", ".join(n for n, _ in files)
+    for attempt in range(4):
+        tip = _gh(repo, "GET", f"git/ref/heads/{branch}")["object"]["sha"]
+        base = _gh(repo, "GET", f"git/commits/{tip}")["tree"]["sha"]
+        tree = _gh(repo, "POST", "git/trees", {"base_tree": base, "tree": entries})["sha"]
+        commit = _gh(repo, "POST", "git/commits", {"message": f"issue #{issue}: {names}",
+                                                  "tree": tree, "parents": [tip]})["sha"]
+        try:
+            _gh(repo, "PATCH", f"git/refs/heads/{branch}", {"sha": commit, "force": False})
+            break
+        except GhError as exc:
+            if attempt == 3 or "422" not in str(exc):
+                raise
+            time.sleep(1 + attempt)   # the branch moved under us: rebuild on the new tip
     # The blob URL with ?raw=true: for a signed-in member, GitHub redirects it to the raw file,
     # the same way images in a private README render.
-    return f"https://github.com/{repo}/blob/{branch}/{remote}?raw=true"
+    return {name: f"https://github.com/{repo}/blob/{branch}/issues/{issue}/{name}?raw=true" for name, _ in files}
 
 
 def markdown(urls):
@@ -127,22 +197,33 @@ def pick_branch(repo, branch=None):
     already has it, so earlier and later screenshots live together."""
     if branch:
         return branch
-    legacy = _gh(repo, "GET", f"git/ref/heads/{LEGACY_BRANCH}", ok_404=True)
-    new = _gh(repo, "GET", f"git/ref/heads/{DEFAULT_BRANCH}", ok_404=True)
+    legacy = _ref(repo, LEGACY_BRANCH)
+    new = _ref(repo, DEFAULT_BRANCH)
     return LEGACY_BRANCH if legacy and not new else DEFAULT_BRANCH
 
 
 def publish(issue, pairs, repo=None, branch=None):
-    repo = repo or current_repo()
-    branch = pick_branch(repo, branch)
-    ensure_branch(repo, branch)
-    urls = {}
+    """Publish `name=path` images for issue #`issue` and print the markdown (stdout, only when
+    everything went up). Any failure: one clear line on stderr, exit code 1, nothing on stdout."""
+    files, keys = [], []
     for pair in pairs:
         name, _, path = pair.partition("=")
-        if not path or not Path(path).expanduser().exists():
-            raise SystemExit(f"not a file: {pair!r} (expected name=path.png)")
+        if not name or not path or not Path(path).expanduser().is_file():
+            print(f"publish-shots: not a file: {pair!r} (expected name=path.png)", file=sys.stderr)
+            return 1
         path = Path(path).expanduser()
-        urls[name] = upload(repo, branch, issue, f"{name}{path.suffix or '.png'}", path)
+        files.append((f"{name}{path.suffix or '.png'}", path))
+        keys.append(name)
+    try:
+        repo = repo or current_repo()
+        branch = pick_branch(repo, branch)
+        ensure_branch(repo, branch)
+        urls = upload_all(repo, branch, issue, files)
+    except GhError as exc:
+        print(f"publish-shots: {exc}\nno image was added to the branch by this run "
+              "(all files go in one commit); re-running the same command is safe", file=sys.stderr)
+        return 1
+    for name, _ in files:
         print(f"uploaded {name}: {urls[name]}", file=sys.stderr)
-    print(markdown(urls))
+    print(markdown({key: urls[n] for key, (n, _) in zip(keys, files)}))
     return 0
