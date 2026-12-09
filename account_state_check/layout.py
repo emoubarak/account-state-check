@@ -206,7 +206,9 @@ PROBE = r"""
   }
 
   const doc = document.documentElement;
-  if (doc.scrollWidth > vw + TOL) {
+  // html/body with overflow-x hidden or clip: the page cannot scroll sideways, whatever scrollWidth says
+  const rootClips = [document.documentElement, document.body].some(e => ['hidden', 'clip'].includes(getComputedStyle(e).overflowX));
+  if (!rootClips && doc.scrollWidth > vw + TOL) {
     const wide = [];
     for (const el of document.body.querySelectorAll('*')) {
       if (!visible(el)) continue;
@@ -216,8 +218,7 @@ PROBE = r"""
     wide.sort((x, y) => y.by - x.by);
     out.hscroll = {scrollWidth: doc.scrollWidth, widest: wide.slice(0, 5)};
   }
-  // the document cannot be scrolled sideways: nothing overflows, or html/body clip it (overflow-x hidden or clip)
-  const rootClips = [document.documentElement, document.body].some(e => ['hidden', 'clip'].includes(getComputedStyle(e).overflowX));
+  // the document cannot be scrolled sideways: nothing overflows, or html/body clip it
   if (!out.hscroll || rootClips) {
     const TEXT = 'h1,h2,h3,h4,h5,h6,p,li,a,button,span';
     const W = innerWidth, CT = 1;

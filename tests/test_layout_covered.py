@@ -162,3 +162,9 @@ def test_text_is_not_reported_as_clipped_when_the_page_scrolls_sideways(tab):
     body = "<p style='width:600px'>Trop large</p>"
     state = tab.load(page(body, filler=0)) or tab.run(layout.PROBE)
     assert state["clipped"] == [] and state["hscroll"]
+
+
+def test_no_hscroll_when_body_or_html_clips_overflow_x(tab):
+    for css in ("body{overflow-x:clip}", "body{overflow-x:hidden}", "html{overflow-x:clip}"):
+        state = tab.load(page("<div style='width:405px;height:20px'>x</div>", css=css, filler=0)) or tab.run(layout.PROBE)
+        assert state["hscroll"] is None, css
