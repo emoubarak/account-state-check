@@ -146,6 +146,11 @@ page the agent **ended on** (open menus and pickers included) and prints a `layo
   when the page is at its end and the control is still under the bar (the finding then says how
   many px short). A floating button, a card or a popup is always reported.
 - `hscroll`: the page scrolls sideways, with the widest elements.
+- `clipped-text`: a visible text element (h1-h6, p, li, a, button, span with its own text) whose
+  box sticks out of the window (left < -1 px or right > width + 1 px) while the page does NOT scroll
+  sideways: `body { overflow-x: clip }` hides the overflow, the text is cut and nothing says so.
+  Text inside a horizontally scrolling container (carousel), hidden text and boxes wholly
+  off-screen (closed drawer) are ignored.
 
 ```bash
 # the menu's language picker on a phone, as a NEW visitor (consent banner on screen)

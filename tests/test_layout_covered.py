@@ -135,3 +135,30 @@ def test_floating_button_is_not_a_bar(tab):
     tab.load(page(body))
     covered = tab.covered(scroll_to=0)
     assert [c["what"] for c in covered] == ['button#x "Valider"'] and covered[0]["note"] == ""
+
+
+def clipped(tab, html):
+    tab.load(html)
+    return tab.run(layout.PROBE)["clipped"]
+
+
+def test_text_cut_by_the_screen_edge_under_overflow_clip_is_reported(tab):
+    body = "<section style='width:420px;margin-left:-15px'><h1>Titre trop large pour le telephone</h1></section>"
+    found = clipped(tab, page(body, css="body{overflow-x:clip}", filler=0))
+    assert [c["what"].split(" ")[0] for c in found] == ["h1"] and "left by" in found[0]["where"]
+    assert any(line.startswith("clipped-text:") for line in layout.findings({"layout": {"clipped": found, "viewport": PHONE}}))
+    assert not layout.layout_clean({"layout": {"clipped": found, "viewport": PHONE, "offscreen": [], "covered": []}})
+
+
+def test_text_in_a_carousel_or_hidden_or_in_a_closed_drawer_is_not_clipped(tab):
+    body = ("<div style='overflow-x:auto;width:390px'><div style='display:flex;width:1200px'><p style='width:500px'>Carte</p></div></div>"
+            "<p style='display:none'>cache</p>"
+            "<nav style='position:fixed;top:0;left:-300px;width:280px'><a href=#x>Menu</a></nav>"
+            "<p>Texte normal</p>")
+    assert clipped(tab, page(body, css="body{overflow-x:clip}", filler=0)) == []
+
+
+def test_text_is_not_reported_as_clipped_when_the_page_scrolls_sideways(tab):
+    body = "<p style='width:600px'>Trop large</p>"
+    state = tab.load(page(body, filler=0)) or tab.run(layout.PROBE)
+    assert state["clipped"] == [] and state["hscroll"]

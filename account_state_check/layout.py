@@ -19,6 +19,11 @@ user is in) and reports:
   always when the cover is not a bar (floating button, card, popup) or the control itself
   is fixed or sticky.
 * hscroll: the page itself scrolls sideways, with the widest elements responsible.
+* clipped-text: a visible text element (h1-h6, p, li, a, button, span with its own text) whose box
+  sticks out of the window on the left or right while the document does NOT scroll sideways
+  (nothing overflows, or html/body clip it, for instance `body { overflow-x: clip }` hides the overflow: the text is cut off and no
+  scrollbar tells). Elements inside a horizontally scrolling container (carousel), hidden ones
+  and boxes wholly off-screen (closed drawer) are ignored.
 
     account-state-check ask --viewport phone --goal "Open the menu, then the language picker, then stop."
     account-state-check ask --viewport phone --no-seed …        # first visit: the consent banner is shown
@@ -143,7 +148,7 @@ PROBE = r"""
     if (Math.min(gapTop, gapBottom) > 24) return null;
     return gapBottom <= gapTop ? 'bottom' : 'top';
   };
-  const out = {viewport: [vw, vh], offscreen: [], covered: [], hscroll: null};
+  const out = {viewport: [vw, vh], offscreen: [], covered: [], hscroll: null, clipped: []};
   const seen = new Set();
   const nodes = [...document.querySelectorAll(INTERACTIVE + ',' + POPUP)];
 
@@ -211,6 +216,33 @@ PROBE = r"""
     wide.sort((x, y) => y.by - x.by);
     out.hscroll = {scrollWidth: doc.scrollWidth, widest: wide.slice(0, 5)};
   }
+  // the document cannot be scrolled sideways: nothing overflows, or html/body clip it (overflow-x hidden or clip)
+  const rootClips = [document.documentElement, document.body].some(e => ['hidden', 'clip'].includes(getComputedStyle(e).overflowX));
+  if (!out.hscroll || rootClips) {
+    const TEXT = 'h1,h2,h3,h4,h5,h6,p,li,a,button,span';
+    const W = innerWidth, CT = 1;
+    const hasOwnText = el => [...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim());
+    const inHScroller = el => {
+      for (let a = el.parentElement; a && a !== document.body && a !== document.documentElement; a = a.parentElement) {
+        if (['auto', 'scroll', 'overlay'].includes(getComputedStyle(a).overflowX) && a.scrollWidth > a.clientWidth + 1) return true;
+      }
+      return false;
+    };
+    for (const el of document.body.querySelectorAll(TEXT)) {
+      if (!visible(el) || inert(el)) continue;
+      if (el.tagName === 'SPAN' && !hasOwnText(el)) continue;
+      if (!(el.innerText || '').trim()) continue;
+      if (inHScroller(el)) continue;
+      const s = shown(el);
+      if (s.w < 2 || s.h < 2) continue;
+      if (s.r <= 0 || s.l >= W) continue;   // wholly off-screen: a closed drawer, not cut text
+      const sides = [];
+      if (s.l < -CT) sides.push('left by ' + Math.round(-s.l) + 'px');
+      if (s.r > W + CT) sides.push('right by ' + Math.round(s.r - W) + 'px');
+      if (sides.length) out.clipped.push({what: describe(el), where: sides.join(', ')});
+    }
+    out.clipped = out.clipped.slice(0, 20);
+  }
   out.offscreen = out.offscreen.slice(0, 20);
   out.covered = out.covered.slice(0, 20);
   return out;
@@ -237,6 +269,8 @@ def findings(state):
     lines = [f"offscreen: {o['what']} sticks out {o['where']}" for o in found.get("offscreen", [])]
     lines += [f"covered: {c['what']} is under {c['by']}" + (f" ({c['note']})" if c.get("note") else "")
               for c in found.get("covered", [])]
+    lines += [f"clipped-text: {c['what']} is cut off by the screen edge ({c['where']}), the page does not scroll sideways"
+              for c in found.get("clipped", [])]
     if found.get("hscroll"):
         wide = "; ".join(f"{w['what']} (+{w['by']}px)" for w in found["hscroll"]["widest"])
         lines.append(f"hscroll: the page scrolls sideways (scrollWidth {found['hscroll']['scrollWidth']}"

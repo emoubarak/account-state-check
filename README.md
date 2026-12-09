@@ -37,7 +37,8 @@ URL-based responsive checkers screenshot public pages at a few widths. The scree
 are behind a sign-in: the paywall a free user hits on their second project, the billing page of
 a lapsed subscription, the invite dialog of a team member. account-state-check gets there as that
 account, on an emulated phone, then measures the page the agent ended on: anything sticking out
-of the screen, any control covered by a banner or a floating button, any sideways scroll. A
+of the screen, any control covered by a banner or a floating button, any sideways scroll, any text cut off
+by the screen edge while the page itself does not scroll. A
 control that only scrolls under a fixed or sticky bar (tab bar, action bar, sticky title) is not
 a defect, so it is reported only when no scroll is left to clear it.
 
@@ -62,7 +63,7 @@ covering the page is not reported.
   for plan gates, permissions and cross-account isolation.
 - **A screen-fit probe** (`--viewport phone`, `--no-seed`): after each run it reads the
   geometry of the page the agent ended on and reports popups sticking out of the screen,
-  controls covered by a fixed banner, and sideways scroll. The bugs a text-reading agent and a
+  controls covered by a fixed banner, sideways scroll, and text cut off at the screen edge. The bugs a text-reading agent and a
   green build both miss. `Check(viewport="phone", layout=True)` makes it a standing guard.
 - **Throw-away accounts** in real states, created by your own hooks in the shape your
   production code writes them, deleted at the end of every run (on failure too), with a TTL
