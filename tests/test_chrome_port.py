@@ -85,3 +85,19 @@ def test_gives_up_after_all_attempts(tmp_path):
 
     with pytest.raises(RuntimeError, match="never"):
         agent.start_browser(FakeChrome, tmp_path, headed=False)
+
+
+def test_purge_profiles_survives_a_dangling_latest_link(tmp_path):
+    runs = tmp_path / "runs"
+    (runs / "run-1" / "chrome-profile").mkdir(parents=True)
+    (runs / "latest").symlink_to(runs / "run-gone")   # points at a deleted run folder
+    assert chrome.purge_profiles(runs, older_than_hours=0) == ["run-1"]
+    assert not (runs / "latest").is_symlink()
+
+
+def test_purge_profiles_never_purges_through_latest(tmp_path):
+    runs = tmp_path / "runs"
+    (runs / "run-1" / "chrome-profile").mkdir(parents=True)
+    (runs / "latest").symlink_to(runs / "run-1")
+    assert chrome.purge_profiles(runs, older_than_hours=None) == ["run-1"]   # once, not twice
+    assert (runs / "latest").is_symlink()

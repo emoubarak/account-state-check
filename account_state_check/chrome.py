@@ -189,11 +189,20 @@ def purge_profiles(runs_dir, older_than_hours=None):
     in_use = profiles_in_use()
     cutoff = None if older_than_hours is None else time.time() - older_than_hours * 3600
     cleaned = []
-    for profile in sorted(Path(runs_dir).glob("*/chrome-profile")):
-        if profile.resolve() in in_use:
-            continue
-        if cutoff is not None and profile.stat().st_mtime > cutoff:
-            continue
+    runs_dir = Path(runs_dir)
+    latest = runs_dir / "latest"
+    if latest.is_symlink() and not latest.exists():
+        latest.unlink()   # points at a run folder that is gone
+    for profile in sorted(runs_dir.glob("*/chrome-profile")):
+        if profile.parent.is_symlink() or profile.is_symlink():
+            continue   # never purge through `latest` (the real run folder is visited on its own)
+        try:
+            if profile.resolve() in in_use:
+                continue
+            if cutoff is not None and profile.stat().st_mtime > cutoff:
+                continue
+        except OSError:
+            continue   # vanished between the listing and the check
         shutil.rmtree(profile, ignore_errors=True)
         cleaned.append(profile.parent.name)
     return cleaned
