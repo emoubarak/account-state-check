@@ -89,7 +89,11 @@ def launch(profile_dir, port, *, headless=False, log_path=None):
         args += ["--headless=new", "--disable-gpu"]
     args.append("about:blank")
     log = open(log_path, "ab") if log_path else subprocess.DEVNULL
-    return subprocess.Popen(args, stdout=log, stderr=log, start_new_session=True)
+    proc = subprocess.Popen(args, stdout=log, stderr=log, start_new_session=True)
+    if log_path:
+        # wait_ready quotes the end of Chrome's stderr when it fails (issue #9): no guessing afterwards
+        proc.asc_log_path = Path(log_path)
+    return proc
 
 
 def endpoint(port):
@@ -110,12 +114,16 @@ def active_port(profile_dir):
         return None
 
 
-def wait_ready(port, proc=None, timeout=40, profile_dir=None):
+def wait_ready(port, proc=None, timeout=40, profile_dir=None, log_path=None):
     """Wait until Chrome answers on DevTools. Returns `(port, websocket_url)`.
 
     With `port=0` Chrome chose its own port: the real one is read from `DevToolsActivePort` in
     `profile_dir`, so two runs can never collide on a port that looked free a moment earlier.
+
+    On failure the error quotes the end of Chrome's stderr (`log_path`, or the log `launch` recorded
+    on the process): a timeout otherwise says nothing about why (issue #9).
     """
+    log = log_path or (getattr(proc, "asc_log_path", None) if proc is not None else None)
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         real = port or (active_port(profile_dir) if profile_dir else None)
@@ -125,9 +133,21 @@ def wait_ready(port, proc=None, timeout=40, profile_dir=None):
             raise RuntimeError(
                 f"Chrome exited with code {proc.returncode} before opening port {port or 'auto'}: an orphan "
                 "browser may still hold the profile (`pgrep -af remote-debugging-port`)"
+                + stderr_tail(log)
             )
         time.sleep(0.2)
-    raise RuntimeError(f"Chrome did not open the DevTools port {port or 'auto'} within {timeout}s")
+    raise RuntimeError(f"Chrome did not open the DevTools port {port or 'auto'} within {timeout}s" + stderr_tail(log))
+
+
+def stderr_tail(log_path, limit=800):
+    """The last bytes of Chrome's stderr log, quoted in a failure so the reason is visible."""
+    if not log_path:
+        return ""
+    try:
+        tail = Path(log_path).read_bytes()[-limit:].decode(errors="replace").strip()
+    except OSError:
+        return ""
+    return f"\n--- Chrome stderr (end of {log_path}) ---\n{tail}" if tail else ""
 
 
 def stop(proc):

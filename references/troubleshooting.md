@@ -5,6 +5,7 @@
 | symptom | cause / fix |
 |---|---|
 | `Chrome exited with code 0 before opening port` | an orphan browser still holds that profile: `pgrep -af remote-debugging-port`, kill it |
+| `Chrome did not open the DevTools port … within Ns` (issue #9) | the error quotes the end of the run's `chrome.log`: read it, it says why |
 | runs start failing in `ensure_daemon` | a browser-harness daemon from an earlier run is wedged: `pkill -f browser_harness.daemon` |
 | `remote debugging is turned off` / the agent opens tabs in YOUR Chrome | something dropped `BU_CDP_URL`. Never run jev directly, always through `account-state-check` |
 | `login refused for …: <text>` | the app said no: the account is not confirmed, the password hash scheme differs, or the user row is missing its identity/profile row. Fix `create_account` |
