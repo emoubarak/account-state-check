@@ -1,14 +1,14 @@
 # account-state-check: AI browser agent testing for staging apps, verified against your database
 
-**Ask the real app, as a real account state.**
+account-state-check lets developers and their coding agents test what a free, paid or lapsed account can see and do on a staging app, and checks the answer in the database.
 
+[![tests](https://github.com/emoubarak/account-state-check/actions/workflows/tests.yml/badge.svg)](https://github.com/emoubarak/account-state-check/actions/workflows/tests.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-blue.svg)](pyproject.toml)
 
 ![account-state-check audit on the bundled demo app: PASS, then FAIL once a silent billing regression ships, while the agent still says done](docs/demo.gif)
 
-account-state-check is an open-source **agent skill for Claude Code, Codex, OpenClaw and any coding agent
-that reads `SKILL.md`**. It puts a fast **AI browser agent** ([jev-ultrafast](https://github.com/browser-use/jev-ultrafast))
+It is a command line tool with an agent skill (`SKILL.md`) for Claude Code. It puts a fast **AI browser agent** ([jev-ultrafast](https://github.com/browser-use/jev-ultrafast))
 on your **staging app**, signed in as a throw-away account in exactly the state you need (free,
 paid, lapsed, team member, stranger, anonymous), and has it follow a plain-English goal. Then
 the **database** says whether it worked. The agent's "done" is only a claim.
@@ -73,11 +73,11 @@ covering the page is not reported.
 - **Safety by construction**: a host whitelist that fails closed, a guard that refuses a
   localhost front wired to anything but staging, and a dedicated Chrome with a throw-away
   profile, so it never touches your real browser or its production sessions.
-- The **hard-won fixes** that make an LLM browser agent usable on a real app: sign-in over
+- The workarounds an LLM browser agent needs on a real app: sign-in over
   CDP (the agent can never type a password), animations killed so dialogs are visible in a
   background tab, a settle on the app's spinner, two observations per run (the toast that
   explained a refusal is gone a second later), an empty page (no text, no control) never put
-  to the model (it waits and observes again, then fails with "page restée vide"), and "0 actions proves nothing".
+  to the model (it waits and observes again, then fails with "page stayed empty"), and "0 actions proves nothing".
 
 The `SKILL.md` teaches your coding agent when to reach for it, how to set it up for your app
 **by reading your code**, how to write goals and checks, and how to read a result honestly.
@@ -88,23 +88,27 @@ Requirements: [uv](https://docs.astral.sh/uv/), Chrome/Chromium/Brave/Edge, and 
 `TYPESAFE_API_KEY` (jev's decision model, https://docs.typesafe.ai).
 
 ```bash
-cd examples/demo-app
+git clone https://github.com/emoubarak/account-state-check.git
+cd account-state-check/examples/demo-app
+export TYPESAFE_API_KEY=...                           # for audit; doctor makes no model call
 python3 server.py &                                   # "Launchpad", a tiny app with a free-plan gate
 uv run --project ../.. account-state-check doctor --login free   # no model calls
-uv run --project ../.. account-state-check audit                 # 4 checks, ~5 s, PASS
+uv run --project ../.. account-state-check audit                 # 4 checks, about 10 s, all PASS
 
-kill %1; LAUNCHPAD_BUG=1 python3 server.py &          # the same app with a silent billing regression
+kill $!; wait $!; LAUNCHPAD_BUG=1 python3 server.py & # the same app with a silent billing regression
 uv run --project ../.. account-state-check audit                 # free_publish_blocked FAILS, and says why
 
-kill %1; LAUNCHPAD_BUG=mobile python3 server.py &     # the paywall dialog is too wide for a phone
+kill $!; wait $!; LAUNCHPAD_BUG=mobile python3 server.py &# the paywall dialog is too wide for a phone
 uv run --project ../.. account-state-check audit                 # free_paywall_fits_phone FAILS on layout_clean
 ```
 
-## How to install account-state-check as a Claude Code skill (or any agent skill)
+`kill $!` stops the server started last. The demo listens on port 8765. If it is taken, set
+`LAUNCHPAD_PORT` for the server and change `base` in `account-state-check.toml` to match.
 
-Copy (or clone) this folder where your agent loads skills, for example
-`~/.claude/skills/account-state-check/` for Claude Code (all projects) or `.claude/skills/account-state-check/` in
-one repository. Then, in your project:
+## How to install account-state-check as a Claude Code skill
+
+Clone this repository to `~/.claude/skills/account-state-check/` (all projects) or `.claude/skills/account-state-check/`
+(one repository). Then, in your project:
 
 ```bash
 uv run --project ~/.claude/skills/account-state-check account-state-check init     # account-state-check.toml + hooks + checks
@@ -137,7 +141,7 @@ migrate there. The aliases will be removed in a future major version.
 | | |
 |---|---|
 | Python | 3.12+ (managed by `uv`) |
-| Browser | Chrome, Chromium, Brave or Edge. Linux and macOS (Windows untested) |
+| Browser | Chrome, Chromium, Brave or Edge. Tested on Linux. macOS and Windows are untested |
 | `TYPESAFE_API_KEY` | required, [TypeSafe](https://docs.typesafe.ai) (jev's decision model, billed by them) |
 | `TEXT_MODEL_API_KEY` | optional, any OpenAI-compatible endpoint. Only goals that make the agent type need it |
 | Your app | a **staging** environment with a password login, and SQL access to its database (sqlite, Postgres, Supabase, or any command that returns JSON rows) |
@@ -156,18 +160,35 @@ It complements your E2E suite: it finds what mocks and unit tests cannot, the fr
 backend and the permissions disagreeing on a real deployed app.
 
 **Which agents and apps does it work with?**
-Any agent that loads `SKILL.md` (Claude Code, Codex, OpenClaw). Any web app with a staging
+The skill is written for Claude Code, and the command runs from any shell. Any web app with a staging
 environment, a password login and SQL access to its database (SQLite, Postgres, Supabase, or
 any command returning JSON rows).
 
 **Can it test a Supabase RLS policy or a multi-tenant data leak?**
-Yes, that is the sweet spot: sign in as account A, try to reach account B's data, and let
+Yes: sign in as account A, try to reach account B's data, and let
 the database confirm nothing changed.
 
 **Is it safe?**
 It refuses any host not on a fail-closed whitelist, refuses a local dev server wired to
 anything but staging, runs in its own Chrome with a throw-away profile, and deletes its
 accounts after every run.
+
+## Tests
+
+```bash
+uv run --with pytest pytest
+```
+
+52 tests, no model call and no network. The layout probe and the empty page guard run in a headless
+Chrome against local pages, and are skipped when no Chrome is installed. GitHub Actions runs them on
+every push.
+
+## Design choices
+
+- **The database gives the verdict.** The agent's `done` is not evidence, so every check reads rows.
+- **The harness signs in over CDP.** The agent never sees a password, which rules out SSO, magic links and CAPTCHAs.
+- **A separate Chrome on a throw-away profile.** Your own cookies and production sessions are out of reach.
+- **Dependencies pinned by commit.** jev-ultrafast is at 0.1.0 and its API can change.
 
 ## When not to use account-state-check
 

@@ -85,7 +85,7 @@ def under_bottom_bar_page(trailing_margin):
     # a long page: a textarea sits under the fixed bottom bar at the top of the page; a button ends the page
     return page(
         f"<div style='height:{PHONE[1] - 80}px'></div><textarea>t</textarea><div class=filler></div>"
-        f"<button id=last style='margin-bottom:{trailing_margin}px'>Se déconnecter</button>"
+        f"<button id=last style='margin-bottom:{trailing_margin}px'>Sign out</button>"
         "<nav class='bar bottom' aria-label=Navigation>Navigation</nav>"
     )
 
@@ -98,7 +98,7 @@ def test_control_that_scrolls_under_a_bottom_bar_is_not_covered(tab):
 def test_control_still_under_the_bar_at_the_end_of_the_page_is_covered(tab):
     tab.load(under_bottom_bar_page(trailing_margin=0))
     covered = tab.covered(scroll_to=100000)
-    assert [c["what"] for c in covered] == ['button#last "Se déconnecter"']
+    assert [c["what"] for c in covered] == ['button#last "Sign out"']
     assert 'nav "Navigation"' in covered[0]["by"] and "no scroll left" in covered[0]["note"]
     assert any("is under nav" in line for line in layout.findings({"layout": {"covered": covered, "offscreen": [], "viewport": PHONE}}))
 

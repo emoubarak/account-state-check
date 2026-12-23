@@ -146,5 +146,5 @@ def test_the_model_decides_on_the_page_once_it_has_rendered(app, browser):
 def test_a_page_that_stays_empty_says_so_and_the_model_is_not_asked(app, browser):
     state, error = agent.run_goal(app(600_000, bar=False), "add it to the favorites", budget=60, viewport=(390, 844, 2),
                                   echo=lambda *_: None, empty_wait=1.5)
-    assert error.startswith("page restée vide")
+    assert error.startswith("page stayed empty")
     assert browser == [] and state["decisions"] == [] and state["history"] == []

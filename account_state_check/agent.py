@@ -17,7 +17,7 @@ Three things here are why a naive "point jev at the app" run reports ghosts:
   bar with a back button and nothing else) made jev's model answer `blocked` on the very first
   decision, with 0 actions. `await_content` waits and observes again before every decision, within
   the time budget; a page with no text and no control until the limit ends the run with
-  "page restée vide" instead of a verdict from the model.
+  "page stayed empty" instead of a verdict from the model.
 """
 
 import os
@@ -213,7 +213,7 @@ def run_goal(url, goal, *, budget, busy_selector="", record_dir=None, before_clo
             agent.state["status"], agent.state["decision"] = "ready", None
             agent.state["page"] = agent.browser.observe(screenshot=False)
     except EmptyPage as empty:
-        error = (f"page restée vide: no text and no control after {float(empty.args[0]):.0f}s, "
+        error = (f"page stayed empty: no text and no control after {float(empty.args[0]):.0f}s, "
                  "the model was not asked to decide on it")
     except Exception as exc:  # jev's own action/call budget raises ValueError: keep the partial state
         error = f"{type(exc).__name__}: {exc}"
