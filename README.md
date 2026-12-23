@@ -199,3 +199,5 @@ or CAPTCHA logins.
 ## License
 
 [MIT](LICENSE). Use it, fork it, ship it. Never point it at production.
+
+It is built for staging environments: never point it at a production system.
