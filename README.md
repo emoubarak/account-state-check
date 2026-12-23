@@ -14,7 +14,7 @@ paid, lapsed, team member, stranger, anonymous), and has it follow a plain-Engli
 the **database** says whether it worked. The agent's "done" is only a claim.
 
 Use it for **end-to-end testing of plan gates, paywalls, roles, permissions and cross-account
-isolation** (RLS, multi-tenant leaks), and to reproduce a bug report on a real account state.
+isolation** (RLS, multi-tenant leaks), and to reproduce a bug report on the account state it happened on.
 
 ```text
 $ account-state-check audit
@@ -65,22 +65,22 @@ covering the page is not reported.
   geometry of the page the agent ended on and reports popups sticking out of the screen,
   controls covered by a fixed banner, sideways scroll, and text cut off at the screen edge. The bugs a text-reading agent and a
   green build both miss. `Check(viewport="phone", layout=True)` makes it a standing guard.
-- **Throw-away accounts** in real states, created by your own hooks in the shape your
+- **Throw-away accounts** in the states you need, created by your own hooks in the shape your
   production code writes them, deleted at the end of every run (on failure too), with a TTL
   sweep for anything a killed run left behind.
 - **Before/after screenshots** for tickets, cropped to one element, published to an orphan
   branch, pasted as a markdown table.
 - **Safety by construction**: a host whitelist that fails closed, a guard that refuses a
   localhost front wired to anything but staging, and a dedicated Chrome with a throw-away
-  profile, so it never touches your real browser or its production sessions.
-- The workarounds an LLM browser agent needs on a real app: sign-in over
+  profile, so it never touches your own browser or its production sessions.
+- The workarounds an LLM browser agent needs on a web app: sign-in over
   CDP (the agent can never type a password), animations killed so dialogs are visible in a
   background tab, a settle on the app's spinner, two observations per run (the toast that
   explained a refusal is gone a second later), an empty page (no text, no control) never put
   to the model (it waits and observes again, then fails with "page stayed empty"), and "0 actions proves nothing".
 
 The `SKILL.md` teaches your coding agent when to reach for it, how to set it up for your app
-**by reading your code**, how to write goals and checks, and how to read a result honestly.
+**by reading your code**, how to write goals and checks, and how to read a result.
 
 ## Quick start: try the demo in two minutes
 
@@ -157,7 +157,7 @@ default.
 Those run scripts you write and maintain. account-state-check runs a plain-English goal with an AI
 browser agent, and the verdict comes from a SQL query on your database, not from the agent.
 It complements your E2E suite: it finds what mocks and unit tests cannot, the front, the
-backend and the permissions disagreeing on a real deployed app.
+backend and the permissions disagreeing on a deployed app.
 
 **Which agents and apps does it work with?**
 The skill is written for Claude Code, and the command runs from any shell. Any web app with a staging
@@ -192,7 +192,7 @@ every push.
 
 ## When not to use account-state-check
 
-Production (refused by design), CI gates (it needs a real browser and costs model calls),
+Production (refused by design), CI gates (it needs a browser and costs model calls),
 payment lifecycles (test those against your payment provider's test mode), SSO, magic-link
 or CAPTCHA logins.
 
