@@ -179,7 +179,7 @@ accounts after every run.
 uv run --with pytest pytest
 ```
 
-52 tests, no model call and no network. The layout probe and the empty page guard run in a headless
+53 tests, no model call and no network. The layout probe and the empty page guard run in a headless
 Chrome against local pages, and are skipped when no Chrome is installed. GitHub Actions runs them on
 every push.
 
