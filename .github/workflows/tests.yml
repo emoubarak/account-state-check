@@ -12,3 +12,4 @@ jobs:
           python-version: "3.12"
       - run: uv sync --frozen
       - run: uv run --with pytest pytest -rs
+      - run: uvx ruff check --select E,F,W --line-length 140 account-state-check account_state_check/backend.py account_state_check/settings.py tests/test_backend.py

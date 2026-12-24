@@ -39,9 +39,9 @@ from the user's project (the folder holding `account-state-check.toml`).
 
 ## First time in a project
 
-1. **Prerequisites**: `uv`, and Chrome, Chromium, Brave or Edge. `TYPESAFE_API_KEY` in the
-   environment (jev's decision model, https://docs.typesafe.ai). `TEXT_MODEL_API_KEY` is
-   optional: only goals that make the agent *type* need it (see `.env.example`).
+1. **Prerequisites**: `uv`, and Chrome, Chromium, Brave or Edge. A decision model: `TYPESAFE_API_KEY` in the
+   environment (jev's, https://docs.typesafe.ai) or an `[engine]` table (README, Configuration). A text model
+   (`[engine]` or `TEXT_MODEL_API_KEY`) only for goals that make the agent *type*.
 2. **Try the bundled demo** if you have never seen it run (two minutes, nothing to
    configure). See `examples/demo-app/`: start `server.py`, then `account-state-check audit` from that
    folder. `LAUNCHPAD_BUG=1` plants a silent billing regression, and the audit catches it.

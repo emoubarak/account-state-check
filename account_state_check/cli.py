@@ -2,6 +2,8 @@
 
     account-state-check init                         scaffold account-state-check.toml + hooks + checks here
     account-state-check doctor [--login PERSONA]     is everything wired? (no model calls)
+    account-state-check install | uninstall          your settings file ([engine], [decision]); no unit to schedule
+    account-state-check config | status              the effective settings, secrets hidden
     account-state-check ask --as free --goal "…"     one look, no scenario to write
     account-state-check audit [--only k1,k2]         the standing checks, each verified in the database
     account-state-check cleanup [--all]              delete throw-away accounts a --keep run left behind
@@ -21,7 +23,7 @@ import uuid
 from datetime import datetime
 from pathlib import Path
 
-from . import accounts, agent, checks, chrome, config, layout, session, shots, store
+from . import accounts, agent, checks, chrome, config, layout, session, settings, shots, store
 
 TEMPLATES = Path(__file__).parent / "templates"
 
@@ -63,6 +65,16 @@ def parse_args(argv=None):
     p.add_argument("--base")
     p.add_argument("--headed", action="store_true")
     p.add_argument("--cdp-port", type=int, default=None)
+    p.add_argument("--json", action="store_true", help="print the checks as JSON")
+
+    p = sub.add_parser("install", help="write your settings file if absent (there is no unit to schedule)")
+    p.add_argument("--enable", action="store_true")
+    p = sub.add_parser("uninstall", help="keep your settings unless --purge")
+    p.add_argument("--purge", action="store_true")
+    p = sub.add_parser("config", help="your settings, secrets hidden (a project's own tables win)")
+    p.add_argument("--path", action="store_true")
+    p = sub.add_parser("status", help="where your settings are")
+    p.add_argument("--json", action="store_true")
 
     p = sub.add_parser("ask", help="one look: a goal, a start path, an optional account state")
     _common(p)
@@ -100,11 +112,12 @@ def parse_args(argv=None):
 
 # ────────────────────────────────────────────────────────────── helpers ──
 
-def preflight():
-    if not (os.environ.get("TYPESAFE_API_KEY") or "").strip():
-        raise SystemExit("TYPESAFE_API_KEY is not set: jev's decision model key (https://docs.typesafe.ai). "
-                         "Export it, or put it in the file named by [run] env_file.")
-    if not (os.environ.get("TEXT_MODEL_API_KEY") or "").strip():
+def preflight(project=None):
+    current = settings.effective(project)
+    why = settings.problem(current)
+    if why:
+        raise SystemExit(why + ". Keys may also go in the file named by [run] env_file.")
+    if not current["engine"] and not (os.environ.get("TEXT_MODEL_API_KEY") or "").strip():
         print("note: TEXT_MODEL_API_KEY is unset: fine for click-only goals; any goal that makes the "
               "agent type a value will stop at the first field.")
 
@@ -193,17 +206,44 @@ def cmd_init(args):
 
 
 def cmd_doctor(args):
-    cfg = config.load(args.config)
-    base = (args.base or cfg.base).rstrip("/")
-    ok = True
+    rows = []
+
+    def say(text):
+        if not args.json:
+            print(text)
 
     def line(good, what, detail=""):
-        nonlocal ok
-        ok = ok and good is not False
         mark = {True: "ok ", False: "BAD", None: "-- "}[good]
-        print(f"  {mark} {what}{': ' + detail if detail else ''}")
+        status = {True: "ok", False: "failure", None: "warning"}[good]
+        rows.append({"status": status, "name": what, "detail": detail})
+        say(f"  {mark} {what}{': ' + detail if detail else ''}")
 
-    print(f"config  : {cfg.path}")
+    def finish():
+        ok = not any(row["status"] == "failure" for row in rows)
+        if args.json:
+            print(json.dumps(rows))
+        else:
+            print("\n" + ("ready." if ok else "fix the BAD lines above first."))
+        return 0 if ok else 1
+
+    try:
+        cfg = config.load(args.config) if args.config or config.find() else None
+        current = settings.effective(cfg.raw if cfg else None)
+    except (SystemExit, OSError, ValueError) as exc:
+        line(False, "config", str(exc))
+        return finish()
+    if cfg is None:  # outside a project: what can be checked without one
+        line(sys.version_info >= (3, 12), "python", f"{sys.version_info.major}.{sys.version_info.minor}")
+        line(None, "project", f"no {config.CONFIG_NAME} here or in a parent folder: `account-state-check init`")
+        why = settings.problem(current)
+        line(None if why else True, "decision backend", why or settings.decision_type(current))
+        try:
+            line(True, "browser", chrome.find_chrome())
+        except RuntimeError as exc:
+            line(None, "browser", str(exc))
+        return finish()
+    base = (args.base or cfg.base).rstrip("/")
+    say(f"config  : {cfg.path}")
     try:
         config.guard_target(cfg, base)
         line(True, "target allowed", base)
@@ -217,9 +257,10 @@ def cmd_doctor(args):
         line(False, "login page", f"HTTP {exc.code}")
     except Exception as exc:
         line(False, "login page unreachable", str(exc)[:120])
-    line(bool((os.environ.get("TYPESAFE_API_KEY") or "").strip()), "TYPESAFE_API_KEY set")
-    line(True if (os.environ.get("TEXT_MODEL_API_KEY") or "").strip() else None,
-         "TEXT_MODEL_API_KEY set", "" if os.environ.get("TEXT_MODEL_API_KEY") else "optional: only goals that type need it")
+    why = settings.problem(current)
+    line(not why, "decision backend", why or settings.decision_type(current))
+    typing = bool(current["engine"]) or bool((os.environ.get("TEXT_MODEL_API_KEY") or "").strip())
+    line(True if typing else None, "text model", "" if typing else "optional: only goals that type need it")
     try:
         line(True, "browser", chrome.find_chrome())
     except RuntimeError as exc:
@@ -246,7 +287,7 @@ def cmd_doctor(args):
         except SystemExit as exc:
             line(False, "checks", str(exc))
 
-    if args.login and ok:
+    if args.login and not any(row["status"] == "failure" for row in rows):
         run_dir = new_run_dir(cfg, "doctor")
         proc = agent.start_browser(chrome, run_dir, headed=args.headed, port_start=args.cdp_port)
         made = []
@@ -261,15 +302,14 @@ def cmd_doctor(args):
         finally:
             teardown_all(cfg, db, made, False, base)
             finish_browser(cfg, proc, run_dir, False)
-    print("\n" + ("ready." if ok else "fix the BAD lines above first."))
-    return 0 if ok else 1
+    return finish()
 
 
 def cmd_ask(args):
     cfg = config.load(args.config)
     base = (args.base or cfg.base).rstrip("/")
     config.guard_target(cfg, base)
-    preflight()
+    preflight(cfg.raw)
     db = store.open_store(cfg)
     if args.persona:
         accounts.persona_config(cfg, args.persona)  # a typo fails before a browser starts
@@ -298,7 +338,8 @@ def cmd_ask(args):
         state, error = agent.run_goal(url, args.goal, budget=args.budget or cfg.budget,
                                       busy_selector=cfg.busy_selector,
                                       record_dir=run_dir / "frames" if args.record else None,
-                                      before_close=grab, viewport=viewport, probe_layout=not args.no_layout)
+                                      before_close=grab, viewport=viewport, probe_layout=not args.no_layout,
+                                      models=cfg.raw)
         if error:
             print(f"  !! {error}")
         if state is None:
@@ -361,7 +402,7 @@ def cmd_audit(args):
         raise SystemExit(f"{cfg.checks.name} defines no CHECKS")
     base = (args.base or cfg.base).rstrip("/")
     config.guard_target(cfg, base)
-    preflight()
+    preflight(cfg.raw)
     db = store.open_store(cfg)
     needed = {}
     for c in chosen:
@@ -433,7 +474,7 @@ def run_check(cfg, check, ctx, run_dir, args):
         url, goal,
         budget=check.budget or args.budget or cfg.budget, busy_selector=cfg.busy_selector,
         record_dir=run_dir / check.key / "frames" if args.record else None,
-        viewport=layout.parse_viewport(check.viewport or args.viewport),
+        viewport=layout.parse_viewport(check.viewport or args.viewport), models=cfg.raw,
     )
     if state is None:
         verdict = {"passed": False, "checks": {"page_loaded": False}}
@@ -466,6 +507,20 @@ def run_check(cfg, check, ctx, run_dir, args):
     }
 
 
+def cmd_status(args):
+    path = str(settings.config_path())
+    if args.json:
+        print(json.dumps({"tool": settings.NAME, "config": path, "units": []}))
+    else:
+        print(f"config: {path}\nno units: nothing runs on its own")
+    return 0
+
+
+def cmd_config(args):
+    print(settings.config_path() if args.path else settings.show())
+    return 0
+
+
 def cmd_cleanup(args):
     cfg = config.load(args.config)
     db = store.open_store(cfg)
@@ -481,7 +536,9 @@ def main(argv=None):
     args = parse_args(argv)
     handler = {
         "init": cmd_init, "doctor": cmd_doctor, "ask": cmd_ask, "audit": cmd_audit,
-        "cleanup": cmd_cleanup,
+        "cleanup": cmd_cleanup, "status": cmd_status, "config": cmd_config,
+        "install": lambda a: settings.install(a.enable),
+        "uninstall": lambda a: settings.uninstall(a.purge),
         "publish-shots": lambda a: shots.publish(a.issue, a.pairs, a.repo, a.branch),
     }[args.command]
     # SIGTERM / SIGHUP (a tool timeout, a closed terminal) killed Python without running the `finally`

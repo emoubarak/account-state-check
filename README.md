@@ -85,7 +85,8 @@ The `SKILL.md` teaches your coding agent when to reach for it, how to set it up 
 ## Quick start: try the demo in two minutes
 
 Requirements: [uv](https://docs.astral.sh/uv/), Chrome/Chromium/Brave/Edge, and a
-`TYPESAFE_API_KEY` (jev's decision model, https://docs.typesafe.ai).
+decision backend (`TYPESAFE_API_KEY` for jev's decision model, https://docs.typesafe.ai, or an `[engine]`, see
+Configuration).
 
 ```bash
 git clone https://github.com/emoubarak/account-state-check.git
@@ -105,16 +106,45 @@ uv run --project ../.. account-state-check audit                 # free_paywall_
 `kill $!` stops the server started last. The demo listens on port 8765. If it is taken, set
 `LAUNCHPAD_PORT` for the server and change `base` in `account-state-check.toml` to match.
 
-## How to install account-state-check as a Claude Code skill
+## Install
 
-Clone this repository to `~/.claude/skills/account-state-check/` (all projects) or `.claude/skills/account-state-check/`
-(one repository). Then, in your project:
+Clone this repository where your agent looks for skills (`~/.agents/skills/account-state-check/`, or for Claude Code
+`~/.claude/skills/account-state-check/`, or `.claude/skills/account-state-check/` in one repository). Then, in your project:
 
 ```bash
 uv run --project ~/.claude/skills/account-state-check account-state-check init     # account-state-check.toml + hooks + checks
 ```
 
 and ask your agent to "set up account-state-check for this app". The skill walks it through the rest.
+
+`./account-state-check install` writes your own settings file, and `./account-state-check doctor` checks it.
+
+## Use
+
+| Command | What it does |
+|---|---|
+| `init` | writes the project files |
+| `doctor [--login PERSONA] [--json]` | checks the settings and the project, without a model call |
+| `ask --as free --goal "..."` | one look as one account state |
+| `audit [--only k1,k2]` | the standing checks, verified in the database |
+| `cleanup [--all]` | deletes kept throw-away accounts |
+| `publish-shots` | uploads before and after screenshots for an issue |
+| `install`, `uninstall [--purge]`, `config`, `status` | your settings file; nothing runs on its own, so there is no unit |
+
+## Configuration
+
+Two places: `account-state-check.toml` in your project (see [references/configuration.md](references/configuration.md)),
+and your own `~/.config/account-state-check/config.toml` with `secrets.env` beside it (`ACCOUNT_STATE_CHECK_HOME` moves
+the folder, `ACCOUNT_STATE_CHECK_CONFIG` names the file). Both may carry these tables; the project's win.
+
+| Table | Meaning |
+|---|---|
+| `[decision] type` | `typesafe`: jev's own decision model. `engine`: the model of `[engine]`. Unset: `typesafe` when `TYPESAFE_API_KEY` is set, else `engine` when `[engine]` exists |
+| `[engine]` | `type = "command"` with `command = [...]` (any command line agent, prompt on stdin), or `type = "openai"` with `base_url`, `model`, `api_key_env` |
+
+With the `engine` backend no probabilities are measured, and an answer naming anything the page does not offer
+executes nothing. It is slower and less tried than jev's decision model. A command line agent reads page content:
+give it no tools.
 
 ## Renamed from jev-check
 
@@ -142,8 +172,8 @@ migrate there. The aliases will be removed in a future major version.
 |---|---|
 | Python | 3.12+ (managed by `uv`) |
 | Browser | Chrome, Chromium, Brave or Edge. Tested on Linux. macOS and Windows are untested |
-| `TYPESAFE_API_KEY` | required, [TypeSafe](https://docs.typesafe.ai) (jev's decision model, billed by them) |
-| `TEXT_MODEL_API_KEY` | optional, any OpenAI-compatible endpoint. Only goals that make the agent type need it |
+| A decision model | `TYPESAFE_API_KEY` ([TypeSafe](https://docs.typesafe.ai), billed by them) or your own `[engine]` |
+| A text model | optional: `[engine]`, or the `TEXT_MODEL_*` variables. Only goals that make the agent type need it |
 | Your app | a **staging** environment with a password login, and SQL access to its database (sqlite, Postgres, Supabase, or any command that returns JSON rows) |
 
 Built on [jev-ultrafast](https://github.com/browser-use/jev-ultrafast) and
@@ -155,9 +185,12 @@ default.
 
 - Owns: signing a test account into a staging app, running a goal in the browser, reading the verdict from the database, checking screen fit, publishing screenshots.
 - Does not: create your accounts for you (your hooks do), run against production, or host the models.
-- Works with the `gh` CLI to publish before and after screenshots. Without it, that step fails and `ask` and `audit` still run.
-- Works with a text model if `TEXT_MODEL_API_KEY` is set. Without it, only click-only goals work.
-- Works as a Claude Code skill. Without Claude Code, run the command from any shell.
+
+## Works with
+
+- Works with the `gh` CLI to publish before and after screenshots, if present. Without it, that step fails and `ask` and `audit` still run.
+- Works with a text model if `[engine]` or `TEXT_MODEL_API_KEY` is set. Without it, only click-only goals work.
+- Works as an agent skill if your agent reads skills. Without one, run the command from any shell.
 
 ## Data sources
 
@@ -165,8 +198,8 @@ External pages checked 2026-12-24.
 
 - What the account sees: your staging app, in a dedicated Chrome driven over the DevTools protocol. No API reports what a signed-in user sees on screen.
 - Verdicts: your database (SQLite, Postgres, a command returning JSON, or the [Supabase Management API](https://supabase.com/docs/reference/api/v1-run-a-query), whose query endpoint is in beta).
-- Next action: [TypeSafe API](https://docs.typesafe.ai/introduction/quickstart.md), which receives the goal and the page content.
-- Typed text: any OpenAI-compatible endpoint, [OpenRouter](https://openrouter.ai/docs/quickstart) by default.
+- Next action: [TypeSafe API](https://docs.typesafe.ai/introduction/quickstart.md) or your `[engine]`, which receives the goal and the page content.
+- Typed text: your `[engine]`, or jev's helper on the endpoint named by `TEXT_MODEL_BASE_URL`.
 - Screenshots: [GitHub REST API](https://docs.github.com/en/rest/repos/contents) through `gh`.
 
 ## FAQ
@@ -197,7 +230,7 @@ accounts after every run.
 uv run --with pytest pytest
 ```
 
-53 tests, no model call and no network. The layout probe and the empty page guard run in a headless
+No model call and no network. The layout probe and the empty page guard run in a headless
 Chrome against local pages, and are skipped when no Chrome is installed. GitHub Actions runs them on
 every push.
 

@@ -1,0 +1,25 @@
+#!/usr/bin/env python3
+"""The command from a clone, without installing: the settings verbs need only Python; runs need `uv sync`."""
+import os
+import subprocess
+import sys
+
+ROOT = os.path.dirname(os.path.realpath(__file__))
+VERBS = ("install", "uninstall", "config", "status", "init", "doctor")
+
+
+def main(argv):
+    venv = os.path.join(ROOT, ".venv", "bin", "python")
+    if os.path.exists(venv) and os.path.realpath(sys.prefix) != os.path.realpath(os.path.join(ROOT, ".venv")):
+        os.execv(venv, [venv, os.path.realpath(__file__), *argv])
+    sys.path.insert(0, ROOT)
+    needs_agent = argv[:1] in (["ask"], ["audit"], ["cleanup"], ["publish-shots"])
+    if needs_agent and not os.path.exists(venv):
+        return subprocess.run(["uv", "run", "--project", ROOT, "account-state-check", *argv]).returncode
+    from account_state_check.cli import main as run
+
+    return run(argv)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

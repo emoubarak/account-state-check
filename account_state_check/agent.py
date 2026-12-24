@@ -23,6 +23,8 @@ Three things here are why a naive "point jev at the app" run reports ghosts:
 import os
 import time
 
+from . import backend
+
 
 def prepare_env():
     """Before browser_harness is imported anywhere: it reads these at import time."""
@@ -156,7 +158,13 @@ SCROLL_HINT = ("\n\n(The page can continue below the visible screen: before deci
                "scroll down until the end of the page.)")
 
 
-def run_goal(url, goal, *, budget, busy_selector="", record_dir=None, before_close=None, echo=print,
+def run_goal(url, goal, *, models=None, **options):
+    """`_run_goal` with the configured decision backend in place for the run."""
+    with backend.installed(models):
+        return _run_goal(url, goal, **options)
+
+
+def _run_goal(url, goal, *, budget, busy_selector="", record_dir=None, before_close=None, echo=print,
              viewport=None, probe_layout=True, empty_wait=EMPTY_PAGE_WAIT):
     """Drive jev from `url` toward `goal`. Returns (state, error): state is None only if the
     page never loaded. `before_close(agent)` runs while the tab still exists (screenshots).

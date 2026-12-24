@@ -71,3 +71,12 @@ checks = "account_state_check_checks.py"
 artifacts = ".account-state-check"       # runs, screenshots, the account ledger (add it to .gitignore)
 budget = 180                  # wall-clock seconds per goal
 # env_file = ".env.account-state-check"  # KEY=VALUE file for TYPESAFE_API_KEY etc. (never commit it)
+
+# Which model picks the agent's actions, if not your own settings (~/.config/account-state-check/config.toml):
+# [decision]
+# type = "engine"          # or "typesafe" (jev's decision model, TYPESAFE_API_KEY)
+# [engine]
+# type = "openai"          # or "command" with command = ["your-agent", "-p"] (prompt on stdin)
+# base_url = "http://127.0.0.1:8080/v1"
+# model = "my-model"
+# api_key_env = "MY_API_KEY"

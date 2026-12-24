@@ -159,8 +159,8 @@ Rules for hooks:
 
 | variable | needed for |
 |---|---|
-| `TYPESAFE_API_KEY` | always: jev's decision model |
-| `TYPESAFE_MODEL` | optional, default `jev-latest` |
+| `TYPESAFE_API_KEY` | with the `typesafe` decision backend (jev's model); not needed with `[decision] type = "engine"` |
+| `TYPESAFE_MODEL` | optional, read by jev |
 | `TEXT_MODEL_API_KEY` | only goals that make the agent type (search boxes, forms) |
 | `TEXT_MODEL_BASE_URL`, `TEXT_MODEL`, `TEXT_MODEL_REASONING` | any OpenAI-compatible endpoint for that text model |
 | `BH_CHROME_PATH` | a browser binary the search does not find |

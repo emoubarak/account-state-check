@@ -1,0 +1,6 @@
+name = "account-state-check"
+summary = "A browser agent reads your staging app as a chosen account state, and the database gives the verdict."
+command = "account-state-check"
+skill = "skills/account-state-check"
+approvals = false
+engine = true
