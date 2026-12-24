@@ -136,6 +136,21 @@ This project was called **jev-check** until November 2026. Nothing breaks for ex
 of `jev-`. The tool reads no product-specific environment variable, so there is nothing to
 migrate there. The aliases will be removed in a future major version.
 
+## Requirements
+
+| | |
+|---|---|
+| Python | 3.12+ (managed by `uv`) |
+| Browser | Chrome, Chromium, Brave or Edge. Tested on Linux. macOS and Windows are untested |
+| `TYPESAFE_API_KEY` | required, [TypeSafe](https://docs.typesafe.ai) (jev's decision model, billed by them) |
+| `TEXT_MODEL_API_KEY` | optional, any OpenAI-compatible endpoint. Only goals that make the agent type need it |
+| Your app | a **staging** environment with a password login, and SQL access to its database (sqlite, Postgres, Supabase, or any command that returns JSON rows) |
+
+Built on [jev-ultrafast](https://github.com/browser-use/jev-ultrafast) and
+[browser-harness](https://github.com/browser-use/browser-harness) by Browser Use (MIT), installed
+from their own repositories and pinned by commit. browser-harness telemetry is switched off by
+default.
+
 ## Scope
 
 - Owns: signing a test account into a staging app, running a goal in the browser, reading the verdict from the database, checking screen fit, publishing screenshots.
@@ -153,21 +168,6 @@ External pages checked 2026-12-24.
 - Next action: [TypeSafe API](https://docs.typesafe.ai/introduction/quickstart.md), which receives the goal and the page content.
 - Typed text: any OpenAI-compatible endpoint, [OpenRouter](https://openrouter.ai/docs/quickstart) by default.
 - Screenshots: [GitHub REST API](https://docs.github.com/en/rest/repos/contents) through `gh`.
-
-## Requirements
-
-| | |
-|---|---|
-| Python | 3.12+ (managed by `uv`) |
-| Browser | Chrome, Chromium, Brave or Edge. Tested on Linux. macOS and Windows are untested |
-| `TYPESAFE_API_KEY` | required, [TypeSafe](https://docs.typesafe.ai) (jev's decision model, billed by them) |
-| `TEXT_MODEL_API_KEY` | optional, any OpenAI-compatible endpoint. Only goals that make the agent type need it |
-| Your app | a **staging** environment with a password login, and SQL access to its database (sqlite, Postgres, Supabase, or any command that returns JSON rows) |
-
-Built on [jev-ultrafast](https://github.com/browser-use/jev-ultrafast) and
-[browser-harness](https://github.com/browser-use/browser-harness) by Browser Use (MIT), installed
-from their own repositories and pinned by commit. browser-harness telemetry is switched off by
-default.
 
 ## FAQ
 
