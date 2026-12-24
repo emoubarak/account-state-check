@@ -1,6 +1,10 @@
 """The decision backend: who picks the actions, and what an answer outside the page does."""
+import subprocess
+import os
 import json
 import sys
+
+from pathlib import Path
 
 import pytest
 
@@ -51,3 +55,13 @@ def test_jev_is_restored_after_the_run():
     with backend.installed({"engine": engine_saying({})}):
         assert agent.choose is not before
     assert agent.choose is before
+
+
+def test_doctor_json_stays_json_when_the_hooks_are_missing(tmp_path):
+    (tmp_path / "account-state-check.toml").write_text(
+        '[target]\nbase = "http://127.0.0.1:9"\nallowed_hosts = ["127.0.0.1"]\n[login]\npath = "/login"\n[personas.new]\n')
+    run = subprocess.run([sys.executable, "-m", "account_state_check.cli", "doctor", "--json", "--login", "new"],
+                         capture_output=True, text=True, cwd=tmp_path,
+                         env={**os.environ, "HOME": str(tmp_path), "PYTHONPATH": str(Path(__file__).parents[1])})
+    rows = json.loads(run.stdout)
+    assert [r["status"] for r in rows if r["name"] == "hooks"] == ["failure"]

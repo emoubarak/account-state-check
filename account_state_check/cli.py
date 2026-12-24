@@ -10,6 +10,7 @@
     account-state-check publish-shots 42 before=a.png after=b.png
 """
 
+import contextlib
 import argparse
 import json
 import os
@@ -278,9 +279,12 @@ def cmd_doctor(args):
         kind = "static" if pc.get("email") else "throw-away"
         line(None, f"persona {name}", f"{kind}{': ' + pc['description'] if pc.get('description') else ''}")
     if any(not pc.get("email") for pc in cfg.personas.values()):
-        hooks = accounts.load_hooks(cfg, required=True)
-        missing = [f for f in ("create_account", "delete_account") if not hasattr(hooks, f)]
-        line(not missing, "hooks", f"{cfg.hooks.name}" + (f" is missing {', '.join(missing)}" if missing else ""))
+        try:
+            hooks = accounts.load_hooks(cfg, required=True)
+            missing = [f for f in ("create_account", "delete_account") if not hasattr(hooks, f)]
+            line(not missing, "hooks", f"{cfg.hooks.name}" + (f" is missing {', '.join(missing)}" if missing else ""))
+        except SystemExit as exc:
+            line(False, "hooks", str(exc))
     if cfg.checks:
         try:
             line(True, "checks", f"{len(checks.load(cfg))} in {cfg.checks.name}")
@@ -288,20 +292,22 @@ def cmd_doctor(args):
             line(False, "checks", str(exc))
 
     if args.login and not any(row["status"] == "failure" for row in rows):
-        run_dir = new_run_dir(cfg, "doctor")
-        proc = agent.start_browser(chrome, run_dir, headed=args.headed, port_start=args.cdp_port)
-        made = []
-        try:
-            session.seed(cfg, base)
-            account = accounts.provision(cfg, db, args.login, uuid.uuid4().hex[:6])
-            made.append(account)
-            landed = sign_in(cfg, base, account)
-            line(True, f"login as {args.login}", f"{account.email} → {landed['path']}")
-        except Exception as exc:
-            line(False, f"login as {args.login}", str(exc)[:300])
-        finally:
-            teardown_all(cfg, db, made, False, base)
-            finish_browser(cfg, proc, run_dir, False)
+        # stdout holds only the JSON rows: the browser's and the cleanup's messages go to stderr
+        with contextlib.redirect_stdout(sys.stderr) if args.json else contextlib.nullcontext():
+            run_dir = new_run_dir(cfg, "doctor")
+            proc = agent.start_browser(chrome, run_dir, headed=args.headed, port_start=args.cdp_port)
+            made = []
+            try:
+                session.seed(cfg, base)
+                account = accounts.provision(cfg, db, args.login, uuid.uuid4().hex[:6])
+                made.append(account)
+                landed = sign_in(cfg, base, account)
+                line(True, f"login as {args.login}", f"{account.email} → {landed['path']}")
+            except (Exception, SystemExit) as exc:
+                line(False, f"login as {args.login}", str(exc)[:300])
+            finally:
+                teardown_all(cfg, db, made, False, base)
+                finish_browser(cfg, proc, run_dir, False)
     return finish()
 
 
