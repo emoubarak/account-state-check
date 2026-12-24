@@ -136,6 +136,24 @@ This project was called **jev-check** until November 2026. Nothing breaks for ex
 of `jev-`. The tool reads no product-specific environment variable, so there is nothing to
 migrate there. The aliases will be removed in a future major version.
 
+## Scope
+
+- Owns: signing a test account into a staging app, running a goal in the browser, reading the verdict from the database, checking screen fit, publishing screenshots.
+- Does not: create your accounts for you (your hooks do), run against production, or host the models.
+- Works with the `gh` CLI to publish before and after screenshots. Without it, that step fails and `ask` and `audit` still run.
+- Works with a text model if `TEXT_MODEL_API_KEY` is set. Without it, only click-only goals work.
+- Works as a Claude Code skill. Without Claude Code, run the command from any shell.
+
+## Data sources
+
+External pages checked 2026-12-24.
+
+- What the account sees: your staging app, in a dedicated Chrome driven over the DevTools protocol. No API reports what a signed-in user sees on screen.
+- Verdicts: your database (SQLite, Postgres, a command returning JSON, or the [Supabase Management API](https://supabase.com/docs/reference/api/v1-run-a-query), whose query endpoint is in beta).
+- Next action: [TypeSafe API](https://docs.typesafe.ai/introduction/quickstart.md), which receives the goal and the page content.
+- Typed text: any OpenAI-compatible endpoint, [OpenRouter](https://openrouter.ai/docs/quickstart) by default.
+- Screenshots: [GitHub REST API](https://docs.github.com/en/rest/repos/contents) through `gh`.
+
 ## Requirements
 
 | | |
