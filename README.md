@@ -85,7 +85,9 @@ by the screen edge while the page itself does not scroll. A
 control that only scrolls under a fixed or sticky bar (tab bar, action bar, sticky title) is not
 a defect, so it is reported only when no scroll is left to clear it.
 
-![The demo app's paywall on a 390 px phone, signed in as a free account. Left: it fits. Right: the same dialog with a fixed 520 px width, its text cut off on the right, reported as "offscreen: div[role=dialog] sticks out right by 178px".](docs/phone-paywall.png)
+![The demo app's paywall on a 390 px phone, signed in as a free account](docs/phone-paywall.png)
+
+Give the same dialog a fixed 520 px width and its text is cut off on the right. The probe reports it:
 
 ```text
 $ account-state-check audit --only free_paywall_fits_phone      # LAUNCHPAD_BUG=mobile
