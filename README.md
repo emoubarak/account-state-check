@@ -51,7 +51,7 @@ uv run --project ../.. account-state-check audit                 # free_paywall_
 
 ## The agent says done, the database decides
 
-account-state-check is a command line tool for developers and their coding agents, with an agent skill (`SKILL.md`) for Claude Code. It puts a fast **AI browser agent** ([jev-ultrafast](https://github.com/browser-use/jev-ultrafast))
+account-state-check is a command line tool for developers and their coding agents, with an agent skill (`SKILL.md`, the open Agent Skills format). It puts a fast **AI browser agent** ([jev-ultrafast](https://github.com/browser-use/jev-ultrafast))
 on your **staging app**, signed in as a throw-away account in exactly the state you need (free,
 paid, lapsed, team member, stranger, anonymous), and has it follow a plain-English goal. Then
 the **database** says whether it worked. The agent's "done" is only a claim.
@@ -217,7 +217,7 @@ It complements your E2E suite: it finds what mocks and unit tests cannot, the fr
 backend and the permissions disagreeing on a deployed app.
 
 **Which agents and apps does it work with?**
-The skill is written for Claude Code, and the command runs from any shell. Any web app with a staging
+Any agent that reads `SKILL.md` skills can use it, and the command runs from any shell. Any web app with a staging
 environment, a password login and SQL access to its database (SQLite, Postgres, Supabase, or
 any command returning JSON rows).
 
