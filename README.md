@@ -14,7 +14,7 @@
 
 ## Install
 
-Clone this repository where your agent looks for skills (`~/.agents/skills/account-state-check/`, or for Claude Code
+Choose the folder where your agent looks for skills (`~/.agents/skills/account-state-check/`, or for Claude Code
 `~/.claude/skills/account-state-check/`, or `.claude/skills/account-state-check/` in one repository). Then, in your project:
 
 ```bash
