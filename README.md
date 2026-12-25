@@ -1,6 +1,6 @@
 # account-state-check: AI browser agent testing for staging apps, verified against your database
 
-account-state-check lets developers and their coding agents test what a free, paid or lapsed account can see and do on a staging app, and checks the answer in the database.
+**See what a free, paid or lapsed account can really do on your staging app, with the database as the judge.**
 
 [![tests](https://github.com/emoubarak/account-state-check/actions/workflows/tests.yml/badge.svg)](https://github.com/emoubarak/account-state-check/actions/workflows/tests.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -8,7 +8,50 @@ account-state-check lets developers and their coding agents test what a free, pa
 
 ![account-state-check audit on the bundled demo app: PASS, then FAIL once a silent billing regression ships, while the agent still says done](docs/demo.gif)
 
-It is a command line tool with an agent skill (`SKILL.md`) for Claude Code. It puts a fast **AI browser agent** ([jev-ultrafast](https://github.com/browser-use/jev-ultrafast))
+- **The exact account.** A throw-away one in the state you need, deleted at the end of the run.
+- **A verdict you can trust.** A browser agent follows a plain-English goal; a SQL query says whether it worked.
+- **Phone screens behind the sign-in.** It reports popups that stick out, covered buttons and cut-off text.
+
+## Install
+
+Clone this repository where your agent looks for skills (`~/.agents/skills/account-state-check/`, or for Claude Code
+`~/.claude/skills/account-state-check/`, or `.claude/skills/account-state-check/` in one repository). Then, in your project:
+
+```bash
+uv run --project ~/.claude/skills/account-state-check account-state-check init     # account-state-check.toml + hooks + checks
+```
+
+and ask your agent to "set up account-state-check for this app". The skill walks it through the rest.
+
+`./account-state-check install` writes your own settings file, and `./account-state-check doctor` checks it.
+
+## Quick start: try the demo in two minutes
+
+Requirements: [uv](https://docs.astral.sh/uv/), Chrome/Chromium/Brave/Edge, and a
+decision backend (`TYPESAFE_API_KEY` for jev's decision model, https://docs.typesafe.ai, or an `[engine]`, see
+Configuration).
+
+```bash
+git clone https://github.com/emoubarak/account-state-check.git
+cd account-state-check/examples/demo-app
+export TYPESAFE_API_KEY=...                           # for audit; doctor makes no model call
+python3 server.py &                                   # "Launchpad", a tiny app with a free-plan gate
+uv run --project ../.. account-state-check doctor --login free   # no model calls
+uv run --project ../.. account-state-check audit                 # 4 checks, about 10 s, all PASS
+
+kill $!; wait $!; LAUNCHPAD_BUG=1 python3 server.py & # the same app with a silent billing regression
+uv run --project ../.. account-state-check audit                 # free_publish_blocked FAILS, and says why
+
+kill $!; wait $!; LAUNCHPAD_BUG=mobile python3 server.py &# the paywall dialog is too wide for a phone
+uv run --project ../.. account-state-check audit                 # free_paywall_fits_phone FAILS on layout_clean
+```
+
+`kill $!` stops the server started last. The demo listens on port 8765. If it is taken, set
+`LAUNCHPAD_PORT` for the server and change `base` in `account-state-check.toml` to match.
+
+## The agent says done, the database decides
+
+account-state-check is a command line tool for developers and their coding agents, with an agent skill (`SKILL.md`) for Claude Code. It puts a fast **AI browser agent** ([jev-ultrafast](https://github.com/browser-use/jev-ultrafast))
 on your **staging app**, signed in as a throw-away account in exactly the state you need (free,
 paid, lapsed, team member, stranger, anonymous), and has it follow a plain-English goal. Then
 the **database** says whether it worked. The agent's "done" is only a claim.
@@ -81,43 +124,6 @@ covering the page is not reported.
 
 The `SKILL.md` teaches your coding agent when to reach for it, how to set it up for your app
 **by reading your code**, how to write goals and checks, and how to read a result.
-
-## Quick start: try the demo in two minutes
-
-Requirements: [uv](https://docs.astral.sh/uv/), Chrome/Chromium/Brave/Edge, and a
-decision backend (`TYPESAFE_API_KEY` for jev's decision model, https://docs.typesafe.ai, or an `[engine]`, see
-Configuration).
-
-```bash
-git clone https://github.com/emoubarak/account-state-check.git
-cd account-state-check/examples/demo-app
-export TYPESAFE_API_KEY=...                           # for audit; doctor makes no model call
-python3 server.py &                                   # "Launchpad", a tiny app with a free-plan gate
-uv run --project ../.. account-state-check doctor --login free   # no model calls
-uv run --project ../.. account-state-check audit                 # 4 checks, about 10 s, all PASS
-
-kill $!; wait $!; LAUNCHPAD_BUG=1 python3 server.py & # the same app with a silent billing regression
-uv run --project ../.. account-state-check audit                 # free_publish_blocked FAILS, and says why
-
-kill $!; wait $!; LAUNCHPAD_BUG=mobile python3 server.py &# the paywall dialog is too wide for a phone
-uv run --project ../.. account-state-check audit                 # free_paywall_fits_phone FAILS on layout_clean
-```
-
-`kill $!` stops the server started last. The demo listens on port 8765. If it is taken, set
-`LAUNCHPAD_PORT` for the server and change `base` in `account-state-check.toml` to match.
-
-## Install
-
-Clone this repository where your agent looks for skills (`~/.agents/skills/account-state-check/`, or for Claude Code
-`~/.claude/skills/account-state-check/`, or `.claude/skills/account-state-check/` in one repository). Then, in your project:
-
-```bash
-uv run --project ~/.claude/skills/account-state-check account-state-check init     # account-state-check.toml + hooks + checks
-```
-
-and ask your agent to "set up account-state-check for this app". The skill walks it through the rest.
-
-`./account-state-check install` writes your own settings file, and `./account-state-check doctor` checks it.
 
 ## Use
 
