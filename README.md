@@ -9,7 +9,7 @@
 ![account-state-check audit on the bundled demo app: PASS, then FAIL once a silent billing regression ships, while the agent still says done](docs/demo.gif)
 
 - **The exact account.** A throw-away one in the state you need, deleted at the end of the run.
-- **A verdict you can trust.** A browser agent follows a plain-English goal; a SQL query says whether it worked.
+- **The database gives the verdict.** A browser agent follows a plain-English goal; a SQL query says whether it worked.
 - **Phone screens behind the sign-in.** It reports popups that stick out, covered buttons and cut-off text.
 
 ## Install
@@ -18,7 +18,9 @@ Clone this repository where your agent looks for skills (`~/.agents/skills/accou
 `~/.claude/skills/account-state-check/`, or `.claude/skills/account-state-check/` in one repository). Then, in your project:
 
 ```bash
-uv run --project ~/.claude/skills/account-state-check account-state-check init     # account-state-check.toml + hooks + checks
+SKILL=~/.agents/skills/account-state-check     # or the folder you chose above
+git clone https://github.com/emoubarak/account-state-check "$SKILL"
+uv run --project "$SKILL" account-state-check init     # account-state-check.toml + hooks + checks
 ```
 
 and ask your agent to "set up account-state-check for this app". The skill walks it through the rest.
